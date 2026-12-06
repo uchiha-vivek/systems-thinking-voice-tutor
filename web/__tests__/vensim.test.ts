@@ -203,3 +203,16 @@ describe("Vensim equation details", () => {
     expect(m.links.find((l) => l.from === "infected_population_i" && l.to === "recovery_rate")!.polarity).toBe("+");
   });
 });
+
+describe("macros (big Vensim files failed with a bare 'macros not supported')", () => {
+  it("says macros aren't supported yet and that smaller models without them work", () => {
+    const mdl = `{UTF-8}
+:MACRO: DOUBLE(x)
+DOUBLE = 2 * x ~ ~ |
+:END OF MACRO:
+Stock = INTEG(1, 0) ~ ~ |
+`;
+    expect(() => parseVensim(mdl)).toThrow(VensimError);
+    expect(() => parseVensim(mdl)).toThrow(/uses macros, which aren't supported yet\. Vensim works for smaller models without macros/);
+  });
+});

@@ -59,7 +59,7 @@ function mockMic({ allowed = true } = {}) {
 
 const file = (name: string, content: string) => new File([content], name, { type: "text/xml" });
 // A real file dialog can be switched to "All files", so don't let the test filter by `accept`.
-const upload = (f: File) => userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Your model"), f);
+const upload = (f: File) => userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Upload your model file"), f);
 const loadExample = (title: string) => userEvent.click(screen.getByRole("button", { name: title }));
 const transcriptLines = () => within(screen.getByRole("list", { name: "Transcript" })).queryAllByRole("listitem");
 
@@ -89,7 +89,7 @@ describe("loading a model", () => {
   it("starts idle with nothing loaded", async () => {
     await renderReady();
     expect(screen.getByRole("status")).toHaveTextContent("Press Start conversation to connect.");
-    expect(screen.getByLabelText("Your model")).toHaveAttribute("type", "file");
+    expect(screen.getByLabelText("Upload your model file")).toHaveAttribute("type", "file");
     expect(screen.getByRole("button", { name: "Start conversation" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByLabelText("Or type a question")).toBeDisabled();
   });
@@ -301,7 +301,7 @@ describe("conversation", () => {
     connect(view); // the text box and Send are only focusable once connected
     const order = [
       screen.getByRole("button", { name: /^Switch to (dark|light) mode$/ }),
-      screen.getByLabelText("Your model"),
+      screen.getByLabelText("Upload your model file"),
       screen.getByRole("button", { name: "Deer Population" }),
       screen.getByRole("button", { name: "Formal and Informal Water Supply" }),
       screen.getByRole("button", { name: "Stop conversation" }),
@@ -423,6 +423,15 @@ describe("feedback after a session", () => {
     return view;
   }
 
+  it("labels the ends of the 1–5 scale for sighted and screen reader users", async () => {
+    await endAfterTalking();
+    expect(screen.getByRole("radio", { name: "1, Not helpful" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "5, Very helpful" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "3" })).toBeInTheDocument();
+    expect(screen.getByText("Not helpful")).toBeVisible();
+    expect(screen.getByRole("group", { name: /1 is not helpful, 5 is very helpful/ })).toBeInTheDocument();
+  });
+
   it("is offered once a conversation with messages ends", async () => {
     await endAfterTalking();
     expect(screen.getByRole("status")).toHaveTextContent("Conversation ended. A short feedback form is below.");
@@ -484,7 +493,7 @@ describe("feedback after a session", () => {
 describe("phones and time limits", () => {
   it("doesn't filter the file picker, so phones can choose a .stmx file", async () => {
     await renderReady();
-    expect(screen.getByLabelText("Your model")).not.toHaveAttribute("accept");
+    expect(screen.getByLabelText("Upload your model file")).not.toHaveAttribute("accept");
   });
 
   it("says why the call ended when it hits the time limit", async () => {
@@ -527,3 +536,12 @@ describe("other file types", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/not a Vensim model/);
   });
 });
+
+describe("upload wording (professor's request)", () => {
+  it("labels the button 'Upload your model file' and notes Vensim's limits", async () => {
+    await renderReady();
+    const input = screen.getByLabelText("Upload your model file");
+    expect(input).toHaveAccessibleDescription(/Stella, XMILE and Vensim files work\. Vensim works for smaller models; models that use macros aren’t supported yet\./);
+  });
+});
+
