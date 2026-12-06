@@ -8,11 +8,14 @@ import type { ModelData } from "./engine";
 import {
   canonName,
   describeEquation,
+  linkDirection,
   parseEquation,
   referencedNames,
   signsOf,
+  UNREADABLE,
   type Node,
   type Sign,
+  type Tally,
 } from "./equation";
 
 export class StellaError extends Error {}
@@ -70,7 +73,6 @@ function tableDirection(gf: Element): Sign {
   return rises && !falls ? "+" : falls && !rises ? "-" : "?";
 }
 
-const times = (a: Sign, b: Sign): Sign => (a === "?" || b === "?" ? "?" : a === b ? "+" : "-");
 
 export function parseStella(xml: string): ModelData {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
@@ -170,16 +172,17 @@ export function parseStella(xml: string): ModelData {
         const range = otherGf && tableRange(otherGf);
         if (range) ranges.set(n, range);
       }
-      const signs = signsOf(ast, known, v.id, constants, ranges);
+      const tally = new Map<string, Tally>();
+      const signs = signsOf(ast, known, v.id, constants, ranges, tally);
       for (const n of known) {
-        put(idOf(n)!, v.id, { polarity: times(signs.get(n) ?? "?", table) });
+        put(idOf(n)!, v.id, linkDirection(signs.get(n) ?? "?", tally.get(n), table));
       }
       if (v.value === undefined) v.equation = describeEquation(ast, (n) => labelOf.get(idOf(n) ?? "") ?? n.replace(/_/g, " "));
       if (gf) v.equation = `a lookup table applied to ${v.equation ?? "its input"}; the table ${table === "+" ? "rises" : table === "-" ? "falls" : "rises and falls"} as its input grows`;
     } else {
       // Unreadable equation: still record which variables it mentions, as unclear links.
       const compact = canonName(eqn);
-      for (const [name, id] of byName) if (id !== v.id && new RegExp(`(^|[^a-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(compact)) put(id, v.id, { polarity: "?" });
+      for (const [name, id] of byName) if (id !== v.id && new RegExp(`(^|[^a-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(compact)) put(id, v.id, UNREADABLE);
     }
   }
 
@@ -194,7 +197,7 @@ export function parseStella(xml: string): ModelData {
     const mark = c.getAttribute("polarity");
     const reasoning = [...c.children].find((e) => e.localName === "reasoning");
     const patch: Partial<Link> = {};
-    if (mark === "+" || mark === "-") patch.polarity = mark;
+    if (mark === "+" || mark === "-") Object.assign(patch, { polarity: mark, lean: undefined, unclear_reason: undefined });
     if (reasoning && text(reasoning)) patch.reasoning = text(reasoning);
     if (links.has(`${a}\u0000${b}`) && !Object.keys(patch).length) continue;
     put(a, b, patch);

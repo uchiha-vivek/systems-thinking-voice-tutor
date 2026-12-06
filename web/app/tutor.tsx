@@ -331,7 +331,7 @@ function TutorPage() {
       <div className={diagram ? "lg:grid lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)] lg:gap-x-8" : ""}>
         <section aria-label="Conversation" className="mt-10 rounded-2xl lg:col-start-1 border border-line bg-surface p-5 shadow-card sm:p-7">
           <label htmlFor="upload" className="block text-sm font-semibold uppercase tracking-wider text-muted">
-            Your model
+            Upload your model file
           </label>
           {/* No `accept` filter: phones don't know .stmx and grey the file out. onUpload checks the file instead. */}
           <input
@@ -342,7 +342,8 @@ function TutorPage() {
             className={`${field} mt-2 file:mr-4 file:rounded-lg file:border-0 file:bg-tint file:px-4 file:py-2 file:font-semibold file:text-fg`}
           />
           <p id="uploadHelp" className="mt-2 text-sm text-muted">
-            Choose a Stella (.stmx), XMILE (.xmile or .xml) or Vensim (.mdl) file. It is read in your browser and is not sent anywhere.
+            Stella, XMILE and Vensim files work. Vensim works for smaller models; models that use
+            macros aren&rsquo;t supported yet. Your file is read in your browser and is not sent anywhere.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">Or try an example:</span>

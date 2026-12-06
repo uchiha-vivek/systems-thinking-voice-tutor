@@ -10,6 +10,9 @@ export interface Session {
   model?: string;
 }
 
+/** Words under the ends of the 1–5 scale, so the numbers mean the same to everyone. */
+const SCALE_ENDS: Record<number, string> = { 1: "Not helpful", 5: "Very helpful" };
+
 const pill =
   "cursor-pointer rounded-full border border-line px-4 py-2 transition-colors hover:border-fg " +
   "has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-on-accent " +
@@ -78,13 +81,21 @@ export function FeedbackForm({ session }: { session: Session }) {
       </fieldset>
 
       <fieldset className="mt-4">
-        <legend className="font-semibold">How helpful was it, from 1 (not at all) to 5 (very)?</legend>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <legend className="font-semibold">How helpful was it? 1 is not helpful, 5 is very helpful.</legend>
+        <div className="mt-2 flex flex-wrap items-start gap-2">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className={`${pill} min-w-11 text-center`}>
-              <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} className="sr-only" />
-              {n}
-            </label>
+            <div key={n} className="flex w-20 flex-col items-center gap-1">
+              <label className={`${pill} min-w-11 text-center`}>
+                <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} className="sr-only" />
+                {n}
+                {SCALE_ENDS[n] && <span className="sr-only">, {SCALE_ENDS[n]}</span>}
+              </label>
+              {SCALE_ENDS[n] && (
+                <span aria-hidden="true" className="text-center text-sm text-muted">
+                  {SCALE_ENDS[n]}
+                </span>
+              )}
+            </div>
           ))}
         </div>
       </fieldset>

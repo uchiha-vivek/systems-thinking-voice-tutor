@@ -358,6 +358,8 @@ export function signsOf(
   constants: Map<string, number> = new Map(),
   /** Variables whose values stay inside a known range, like a lookup table's output. */
   ranges: Map<string, [number, number]> = new Map(),
+  /** Filled with how often each input pushed the result up and down, for explaining a "?". */
+  tally?: Map<string, Tally>,
 ): Map<string, Sign> {
   const result = new Map<string, Sign>();
   const real = evaluatedNames(ast);
@@ -402,8 +404,30 @@ export function signsOf(
   }
   for (const [name, { up, down }] of counts) {
     result.set(name, up > 0 && down === 0 ? "+" : down > 0 && up === 0 ? "-" : "?");
+    tally?.set(name, { up, down });
   }
   return result;
+}
+
+export type Tally = { up: number; down: number };
+
+/** Share of trials one way before an unclear link is said to lean that way. */
+const LEAN_SHARE = 0.8;
+
+/**
+ * Why a link's direction is unclear, and which way it usually goes if there is a clear
+ * majority. `table` is the direction of a lookup table the result passes through, if any.
+ */
+export function explainUnclear(t: Tally | undefined, table: Sign = "+"): { lean?: Sign; reason: string } {
+  if (table === "?") return { reason: "it passes through a lookup table that goes up and then down" };
+  if (!t || t.up + t.down === 0) return { reason: "no effect showed up when the equation was tested" };
+  const share = Math.max(t.up, t.down) / (t.up + t.down);
+  const raw: Sign = t.up >= t.down ? "+" : "-";
+  const lean: Sign = table === "-" ? (raw === "+" ? "-" : "+") : raw;
+  if (share >= LEAN_SHARE) {
+    return { lean, reason: `it usually pushes one way (${Math.round(share * 100)}% of tested cases) but reverses for some values` };
+  }
+  return { reason: "it pushes both ways, depending on the values" };
 }
 
 /** The equation in plain words, with each variable shown by its label. */
@@ -436,3 +460,18 @@ export function describeEquation(n: Node, label: (name: string) => string): stri
   };
   return show(n);
 }
+
+const times = (a: Sign, b: Sign): Sign => (a === "?" || b === "?" ? "?" : a === b ? "+" : "-");
+
+/**
+ * A link's direction from the equation test, times the direction of any lookup table the result
+ * goes through. An unclear result also carries its lean (if any) and the reason, in words.
+ */
+export function linkDirection(sign: Sign, tally: Tally | undefined, table: Sign = "+"): { polarity: Sign; lean?: Sign; unclear_reason?: string } {
+  const polarity = times(sign, table);
+  if (polarity !== "?") return { polarity };
+  const { lean, reason } = explainUnclear(tally, table);
+  return { polarity, ...(lean ? { lean } : {}), unclear_reason: reason };
+}
+
+export const UNREADABLE = { polarity: "?" as const, unclear_reason: "its equation could not be read" };

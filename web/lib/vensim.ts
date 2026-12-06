@@ -9,11 +9,14 @@ import type { ModelData } from "./engine";
 import {
   canonName,
   describeEquation,
+  linkDirection,
   parseEquation,
   referencedNames,
   signsOf,
+  UNREADABLE,
   type Node,
   type Sign,
+  type Tally,
 } from "./equation";
 import { spokenLabel } from "./stella";
 
@@ -30,7 +33,6 @@ const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "uploaded-model";
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isNumber = (s: string) => /^[-+]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s.trim());
-const times = (a: Sign, b: Sign): Sign => (a === "?" || b === "?" ? "?" : a === b ? "+" : "-");
 
 // ---------- small text helpers ----------
 
@@ -242,7 +244,7 @@ function readEntries(eqText: string): Entry[] {
     const [left, units = "", comment = ""] = raw.split("~");
     const body = left.trim();
     if (!body || body.startsWith("*")) continue; // group headers like ****** .Control ******
-    if (/:MACRO:/i.test(body)) throw new VensimError("Models that use macros are not supported yet.");
+    if (/:MACRO:/i.test(body)) throw new VensimError("This Vensim model uses macros, which aren't supported yet. Vensim works for smaller models without macros.");
     let name: string;
     let rest: string;
     if (body.startsWith('"')) {
@@ -719,9 +721,17 @@ export function parseVensim(src: string): ModelData {
       const range = rangeOf(other.id);
       if (range) ranges.set(n, range);
     }
-    const signs = signsOf(forSigns(ast), known, to, constants, ranges);
-    for (const n of known) put(idOf(n)!, to, { polarity: times(signs.get(n) ?? "?", outer) });
+    const tally = new Map<string, Tally>();
+    const signs = signsOf(forSigns(ast), known, to, constants, ranges, tally);
+    for (const n of known) put(idOf(n)!, to, linkDirection(signs.get(n) ?? "?", tally.get(n), outer));
   };
+
+  // Constants first, so an equation that uses one defined further down the file is tested near
+  // its real value, as in Stella.
+  for (const info of infos) {
+    const expr = info.e.expr ?? "";
+    if (info.kind !== "stock" && !info.e.table && !info.sketchOnly && isNumber(expr)) varOf.get(info.e.id)!.value = Number(expr);
+  }
 
   for (const info of infos) {
     const v = varOf.get(info.e.id)!;
@@ -754,7 +764,7 @@ export function parseVensim(src: string): ModelData {
       continue;
     }
     if (info.sketchOnly) {
-      for (const n of info.sketchOnly) if (idOf(n) && idOf(n) !== v.id) put(idOf(n)!, v.id, { polarity: "?" });
+      for (const n of info.sketchOnly) if (idOf(n) && idOf(n) !== v.id) put(idOf(n)!, v.id, { polarity: "?", unclear_reason: "its equation hasn't been written yet" });
       v.equation = "not written yet";
       continue;
     }
@@ -778,7 +788,7 @@ export function parseVensim(src: string): ModelData {
       }
       for (const m of pre.matchAll(/"([^"]+)"/g)) {
         const id = idOf(m[1]);
-        if (id && id !== v.id && !lookups.has(id)) put(id, v.id, { polarity: "?" });
+        if (id && id !== v.id && !lookups.has(id)) put(id, v.id, UNREADABLE);
       }
     }
   }
@@ -804,7 +814,7 @@ export function parseVensim(src: string): ModelData {
     const from = a && idOf(a);
     const to = b && idOf(b);
     if (!from || !to || from === to || lookups.has(from) || varOf.get(to)?.kind === "stock") continue;
-    put(from, to, { polarity: mark });
+    put(from, to, { polarity: mark, lean: undefined, unclear_reason: undefined }); // the author's mark settles it
   }
   const diagram = drawn.diagram;
   if (diagram) {

@@ -43,6 +43,10 @@ export interface ModelData {
     kind?: "inflow" | "outflow";
     /** The author's own reasoning for this link. */
     reasoning?: string;
+    /** For an unclear ("?") link: the way it usually goes, if there is a clear majority. */
+    lean?: Polarity;
+    /** For an unclear ("?") link: why its direction couldn't be settled. */
+    unclear_reason?: string;
   }[];
   loops?: { id: string; name?: string; narrative?: string; variables: string[] }[];
   behavior_graphs?: unknown[];
@@ -56,6 +60,8 @@ interface Edge {
   delay: boolean;
   kind?: "inflow" | "outflow";
   reasoning?: string;
+  lean?: Polarity;
+  unclearReason?: string;
 }
 
 interface Loop {
@@ -131,6 +137,8 @@ export class ModelGraph {
         delay: link.delay ?? false,
         kind: link.kind,
         reasoning: link.reasoning,
+        lean: link.lean,
+        unclearReason: link.unclear_reason,
       };
       this.succ.get(link.from)!.set(link.to, edge);
       this.pred.get(link.to)!.set(link.from, edge);
@@ -395,6 +403,41 @@ export class ModelGraph {
       closes_back_to: this.label(loop.variables[0]),
       what_it_means: meaning[loop.type],
       author_explanation: loop.narrative,
+      ...(loop.type === "?" ? this.unclearLoopHelp(loop) : {}),
+    };
+  }
+
+  /**
+   * For a loop whose type is unclear: which links are unclear and why, what the loop would be
+   * if each went either way, and which way it leans when every unclear link has a clear lean.
+   */
+  private unclearLoopHelp(loop: Loop): ToolResult {
+    const unclear = loop.edges.filter(([u, v]) => this.edge(u, v).polarity === "?");
+    const othersSigns = (skip: [string, string]) =>
+      loop.edges.filter((e) => e !== skip).map(([u, v]) => this.edge(u, v)).map((e) => (e.polarity === "?" ? e.lean : e.polarity));
+    const typeIf = (signs: (Polarity | undefined)[]): string | null =>
+      signs.some((p) => p !== "+" && p !== "-") ? null : TYPE_WORDS[signs.filter((p) => p === "-").length % 2 ? "B" : "R"];
+    const links = unclear.map((edge) => {
+      const [u, v] = edge;
+      const e = this.edge(u, v);
+      const others = othersSigns(edge);
+      return {
+        link: `${this.label(u)} to ${this.label(v)}`,
+        why_unclear: e.unclearReason ?? "the model doesn't say which way this link pushes",
+        usually: e.lean === "+" ? `more ${this.label(u)} usually leads to more ${this.label(v)}` : e.lean === "-" ? `more ${this.label(u)} usually leads to less ${this.label(v)}` : null,
+        if_more_leads_to_more: typeIf([...others, "+"]),
+        if_more_leads_to_less: typeIf([...others, "-"]),
+      };
+    });
+    const leaned = loop.edges.map(([u, v]) => {
+      const e = this.edge(u, v);
+      return e.polarity === "?" ? e.lean : e.polarity;
+    });
+    return {
+      unclear_links: links,
+      leans_toward: typeIf(leaned),
+      how_to_teach_it:
+        "Don't stop at 'unclear'. Ask the student what would make this loop reinforcing or balancing, using the unclear link. Then say which way it leans and why, as a lean, not a fact.",
     };
   }
 
